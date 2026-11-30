@@ -126,7 +126,24 @@ span_annotation = SpanAnnotation(span=span, annotation_label="GREETING")
 oc_annotation = pdf_data_layer.create_opencontract_annotation_from_span(span_annotation)
 ```
 
-### 5. Accessing Document Information
+### 5. Look-alike Character Folding
+
+`build_translation_layer` folds a few OCR look-alikes to their common equivalents before building `doc_text`
+(right single quotation mark `’` and acute accent `´` to `'`, dot operator `⋅` to `.`). The set is
+`EQUIVALENT_CHARS` in `plasmapdf/models/PdfDataLayer.py`.
+
+Every fold maps one character to one character, so folding never changes a string's length. To compare text
+from a layer with text produced elsewhere (or by a release with a different set), fold both sides:
+
+```python
+from plasmapdf.models.PdfDataLayer import consolidate_common_equivalent_chars as fold
+
+fold(pdf_data_layer.doc_text[start:end]) == fold(candidate_text)  # offsets stay valid
+```
+
+Releases 0.1.1–0.1.3 folded only `´` and `⋅`; 0.0.1, 0.1.0 and 0.2.0+ also fold `’`.
+
+### 6. Accessing Document Information
 
 You can access various pieces of information about the document:
 
