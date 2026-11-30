@@ -27,7 +27,7 @@ class TestPackageJobResults(unittest.TestCase):
                         "rawText": "Company A",
                         "page": 1,
                         "annotation_json": {
-                            1: {  # type: ignore
+                            1: {
                                 "bounds": {
                                     "top": 100,
                                     "bottom": 120,
