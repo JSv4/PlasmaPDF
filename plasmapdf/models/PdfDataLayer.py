@@ -89,7 +89,7 @@ class PdfDataLayer:
         span_start = span["start"]
         span_end = span["end"]
 
-        # logger.info(f"Get tokens in char range {span_start} - {span_end}")
+        logger.debug(f"Get tokens in char range {span_start} - {span_end}")
         tokens = self.tokens_dataframe[
             (self.tokens_dataframe["Char_Start"] < span_end) & (self.tokens_dataframe["Char_End"] > span_start)
         ]
@@ -168,8 +168,8 @@ class PdfDataLayer:
                     # Calculate final bounding box area for last_page
                     bbox_height = bbox_bottom - bbox_top
                     bbox_width = bbox_right - bbox_left
-                    logger.info(f"    Final bbox for page {last_page}: " f"{bbox_height:.2f}h x {bbox_width:.2f}w")
-                    logger.info(f"    Padding applied: {padding * bbox_height:.2f}v, " f"{padding * bbox_width:.2f}h")
+                    logger.debug(f"    Final bbox for page {last_page}: " f"{bbox_height:.2f}h x {bbox_width:.2f}w")
+                    logger.debug(f"    Padding applied: {padding * bbox_height:.2f}v, " f"{padding * bbox_width:.2f}h")
 
                     return_annotations[last_page] = {
                         "bounds": {
@@ -205,8 +205,8 @@ class PdfDataLayer:
         if last_page != -1:  # If we had any tokens at all
             bbox_height = bbox_bottom - bbox_top
             bbox_width = bbox_right - bbox_left
-            logger.info(f"Height: {bbox_height}")
-            logger.info(f"Width: {bbox_width}")
+            logger.debug(f"Height: {bbox_height}")
+            logger.debug(f"Width: {bbox_width}")
 
             # Constrain the margins
             bbox_vertical_margin = padding * bbox_height / 2
@@ -227,7 +227,7 @@ class PdfDataLayer:
                 "rawText": page_text,
                 "tokensJsons": page_tokens,
             }
-            logger.info(
+            logger.debug(
                 f"Final bbox dimensions for page {last_page}: "
                 f"{bbox_height:.2f}h x {bbox_width:.2f}w (margins: "
                 f"{bbox_vertical_margin:.2f}v, {bbox_horizontal_margin:.2f}h)"
@@ -325,7 +325,7 @@ def build_translation_layer(
 
     for page_num, page in enumerate(pawls_tokens):
 
-        logger.info(f"Looking at page_num {page_num}:\n\n{page}")
+        # logger.info(f"Looking at page_num {page_num}:\n\n{page}")
 
         last_y: Union[int, float] = -1
         line_text = ""
