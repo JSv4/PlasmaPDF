@@ -20,21 +20,24 @@ from plasmapdf.models.types import (
 logger = logging.getLogger(__name__)
 
 
-def __consolidate_common_equivalent_chars(string: str) -> str:
+# OCR sometimes emits characters that look like common ones in place of the common ones. The text layer folds
+# these to their common equivalents. Keys are written as escapes so that an editor or formatter that normalises
+# quotes cannot silently change the set, which is how U+2019 was lost in 0.1.1.
+#
+# Every entry maps one code point to one code point, so folding never changes a string's length and offsets into
+# folded text are valid offsets into the original. Callers comparing text produced by different releases can rely
+# on this: fold both sides with ``consolidate_common_equivalent_chars`` and compare.
+EQUIVALENT_CHARS: Dict[str, str] = {
+    "\u2019": "'",  # RIGHT SINGLE QUOTATION MARK
+    "\u00b4": "'",  # ACUTE ACCENT
+    "\u22c5": ".",  # DOT OPERATOR
+}
+_EQUIVALENT_CHARS_TABLE = str.maketrans(EQUIVALENT_CHARS)
 
-    # OCR sometimes uses characters similar to what we're looking for in place of actual char.
-    # Here we do some quick, naive cleanup of this by replacing some more exotic chars that look
-    # like common chars with their common equivalents.
 
-    # Things that commonly look like apostrophes
-    for i in "''´":
-        string = string.replace(i, "'")
-
-    # Things that commonly look like periods
-    for i in "⋅":
-        string = string.replace(i, ".")
-
-    return string
+def consolidate_common_equivalent_chars(string: str) -> str:
+    """Fold look-alike characters to their common equivalents (see ``EQUIVALENT_CHARS``). Length-preserving."""
+    return string.translate(_EQUIVALENT_CHARS_TABLE)
 
 
 class PdfDataLayer:
@@ -82,142 +85,40 @@ class PdfDataLayer:
                 "rawText": page_text,
                 "tokensJsons": page_tokens
             }
+
+        Each page's bounds enclose only that page's tokens. Every page is padded the same way: ``padding * size / 2``
+        on each side, capped at ``max_bbox_vertical_margin`` / ``max_bbox_horizontal_margin``.
         """
-
-        print(f"Processing span {span['id']} from {span['start']} to {span['end']}")
-
         span_start = span["start"]
         span_end = span["end"]
 
-        logger.debug(f"Get tokens in char range {span_start} - {span_end}")
+        logger.debug(f"Get tokens in char range {span_start} - {span_end} for span {span['id']}")
         tokens = self.tokens_dataframe[
             (self.tokens_dataframe["Char_Start"] < span_end) & (self.tokens_dataframe["Char_End"] > span_start)
         ]
 
+        # Group the span's tokens by page, keeping document order.
+        token_ids_by_page: Dict[int, List[TokenIdPythonType]] = {}
+        for token_page, token_page_id in zip(tokens["Page"], tokens["Token_Id"]):
+            token_ids_by_page.setdefault(token_page, []).append({"pageIndex": token_page, "tokenIndex": token_page_id})
+
         return_annotations: Dict[int, OpenContractsSinglePageAnnotationType] = {}
-        page_tokens: List[TokenIdPythonType] = []
-        page_text = ""
+        for token_page, token_ids in token_ids_by_page.items():
+            page_token_objs = [self.page_tokens[token_page][token_id["tokenIndex"]] for token_id in token_ids]
 
-        last_page = -1
+            bbox_top = min(token["y"] for token in page_token_objs)
+            bbox_bottom = max(token["y"] + token["height"] for token in page_token_objs)
+            bbox_left = min(token["x"] for token in page_token_objs)
+            bbox_right = max(token["x"] + token["width"] for token in page_token_objs)
 
-        bbox_top = -1
-        bbox_bottom = -1
-        bbox_left = -1
-        bbox_right = -1
+            bbox_vertical_margin = min(padding * (bbox_bottom - bbox_top) / 2, max_bbox_vertical_margin)
+            bbox_horizontal_margin = min(padding * (bbox_right - bbox_left) / 2, max_bbox_horizontal_margin)
 
-        for _, row in tokens.iterrows():
-            token_page = row["Page"]
-            token_page_id = row["Token_Id"]
+            page_text = ""
+            for token in page_token_objs:
+                page_text = token["text"] if page_text == "" else page_text + " " + token["text"]
 
-            logger.debug(f"  Processing token {token_page_id} on page {token_page}")
-            token_obj = self.page_tokens[token_page][token_page_id]
-            token_height = token_obj["height"]
-            token_width = token_obj["width"]
-
-            # First, define token_bottom/left/right so they exist before any logging/comparisons.
-            token_top = token_obj["y"]
-            token_bottom = token_top + token_height
-            token_left = token_obj["x"]
-            token_right = token_left + token_width
-
-            logger.debug(
-                f"    Token dims: {token_width:.2f}w x {token_height:.2f}h "
-                f"at ({token_obj['x']:.2f}, {token_obj['y']:.2f})"
-            )
-
-            # Only log the "current bbox" if it has been initialized
-            if bbox_top != -1:
-                logger.debug(
-                    f"    Current bbox: t:{bbox_top:.2f} b:{bbox_bottom:.2f} " f"l:{bbox_left:.2f} r:{bbox_right:.2f}"
-                )
-
-            # Update bounding box top
-            if bbox_top == -1:
-                logger.debug("    Initializing bbox with first token")
-                bbox_top = token_top
-            elif token_top < bbox_top:
-                logger.debug(f"    New top bound: {token_top:.2f} (was {bbox_top:.2f})")
-                bbox_top = token_top
-
-            # Update bounding box bottom
-            if bbox_bottom == -1:
-                bbox_bottom = token_bottom
-            elif token_bottom > bbox_bottom:
-                logger.debug(f"    New bottom bound: {token_bottom:.2f} (was {bbox_bottom:.2f})")
-                bbox_bottom = token_bottom
-
-            # Update bounding box left
-            if bbox_left == -1:
-                bbox_left = token_left
-            elif token_left < bbox_left:
-                logger.debug(f"    New left bound: {token_left:.2f} (was {bbox_left:.2f})")
-                bbox_left = token_left
-
-            # Update bounding box right
-            if bbox_right == -1:
-                bbox_right = token_right
-            elif token_right > bbox_right:
-                logger.debug(f"    New right bound: {token_right:.2f} (was {bbox_right:.2f})")
-                bbox_right = token_right
-
-            # If we've switched to a new page, finalize the old page's bbox, write it out,
-            # then reset for the new page:
-            if token_page != last_page:
-                # Only finalize if last_page was valid
-                if last_page != -1:
-                    # Calculate final bounding box area for last_page
-                    bbox_height = bbox_bottom - bbox_top
-                    bbox_width = bbox_right - bbox_left
-                    logger.debug(f"    Final bbox for page {last_page}: " f"{bbox_height:.2f}h x {bbox_width:.2f}w")
-                    logger.debug(f"    Padding applied: {padding * bbox_height:.2f}v, " f"{padding * bbox_width:.2f}h")
-
-                    return_annotations[last_page] = {
-                        "bounds": {
-                            "top": bbox_top - (padding * bbox_height),
-                            "bottom": bbox_bottom + (padding * bbox_height),
-                            "left": bbox_left - (padding * bbox_width),
-                            "right": bbox_right + (padding * bbox_width),
-                        },
-                        "rawText": page_text,
-                        "tokensJsons": page_tokens,
-                    }
-
-                # Reset for the new page
-                last_page = token_page
-                page_text = token_obj["text"]
-                page_tokens = [{"pageIndex": token_page, "tokenIndex": token_page_id}]
-
-                # Reset bounding box to current token's coordinates
-                bbox_top = token_top
-                bbox_bottom = token_bottom
-                bbox_left = token_left
-                bbox_right = token_right
-
-            else:
-                # Same page => accumulate text & tokens
-                if page_text == "":
-                    page_text = token_obj["text"]
-                else:
-                    page_text += " " + token_obj["text"]
-                page_tokens.append({"pageIndex": token_page, "tokenIndex": token_page_id})
-
-        # After the loop, finalize the page bounding box for the last page:
-        if last_page != -1:  # If we had any tokens at all
-            bbox_height = bbox_bottom - bbox_top
-            bbox_width = bbox_right - bbox_left
-            logger.debug(f"Height: {bbox_height}")
-            logger.debug(f"Width: {bbox_width}")
-
-            # Constrain the margins
-            bbox_vertical_margin = padding * bbox_height / 2
-            if bbox_vertical_margin > max_bbox_vertical_margin:
-                bbox_vertical_margin = max_bbox_vertical_margin
-
-            bbox_horizontal_margin = padding * bbox_width / 2
-            if bbox_horizontal_margin > max_bbox_horizontal_margin:
-                bbox_horizontal_margin = max_bbox_horizontal_margin
-
-            return_annotations[last_page] = {
+            return_annotations[token_page] = {
                 "bounds": {
                     "top": bbox_top - bbox_vertical_margin,
                     "bottom": bbox_bottom + bbox_vertical_margin,
@@ -225,12 +126,11 @@ class PdfDataLayer:
                     "right": bbox_right + bbox_horizontal_margin,
                 },
                 "rawText": page_text,
-                "tokensJsons": page_tokens,
+                "tokensJsons": token_ids,
             }
             logger.debug(
-                f"Final bbox dimensions for page {last_page}: "
-                f"{bbox_height:.2f}h x {bbox_width:.2f}w (margins: "
-                f"{bbox_vertical_margin:.2f}v, {bbox_horizontal_margin:.2f}h)"
+                f"Final bbox for page {token_page}: {bbox_bottom - bbox_top:.2f}h x {bbox_right - bbox_left:.2f}w "
+                f"(margins: {bbox_vertical_margin:.2f}v, {bbox_horizontal_margin:.2f}h)"
             )
 
         return return_annotations
@@ -333,7 +233,7 @@ def build_translation_layer(
 
         for page_token_index, token in enumerate(page["tokens"]):
             # Consolidate text so this token matches the doc_text
-            token_text = __consolidate_common_equivalent_chars(token["text"])
+            token_text = consolidate_common_equivalent_chars(token["text"])
             # Ensure both doc_text and stored page_tokens see this consolidated text
             token["text"] = token_text
 
@@ -367,12 +267,14 @@ def build_translation_layer(
                 line_text += token_text
                 human_friendly_text += (" " + token_text) if len(human_friendly_text) > 0 else token_text
 
-            start_length = len(doc_text)
-            doc_text += " " if len(doc_text) else ""
+            # Tokens are joined by single spaces; the start is taken after the separator so the first token
+            # starts at 0.
+            if doc_text:
+                doc_text += " "
+            token_start = len(doc_text)
             doc_text += token_text
-            end_length = len(doc_text)
 
-            tokens.append([page_num, len(page_tokens[page_num]) - 1, start_length + 1, end_length])
+            tokens.append([page_num, len(page_tokens[page_num]) - 1, token_start, len(doc_text)])
 
             last_y = new_y
             if new_token_height > 0:
