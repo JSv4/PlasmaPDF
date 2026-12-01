@@ -303,6 +303,15 @@ hatch test
 
 This will run all the tests in the `tests` directory.
 
+## Publishing
+
+PyPI Trusted Publishing uses project `plasmapdf`, GitHub owner `JSv4`, repository `PlasmaPDF`, workflow
+`publish.yml`, and environment `pypi`.
+
+Publish a GitHub release tagged with the version in `plasmapdf/__about__.py` prefixed by `v`, such as `v0.2.0`. The
+workflow runs the test workflow on that commit, builds and checks the wheel and source distribution, then uploads them
+to PyPI using OIDC. Run the workflow manually to build and check the distributions without publishing.
+
 ## Conclusion
 
 This quick start guide covers the basics of using PlasmaPDF. For more detailed information, refer to the tests or explore the source code. If you encounter any issues or have questions, please refer to the project's issue tracker or documentation.
