@@ -1,6 +1,7 @@
 """Regression tests for the text layer and span projection.
 
-Covers the three defects reported in OpenContracts issue #2611:
+Covers the three defects reported in OpenContracts issue #2611, and that building a layer leaves the
+caller's pages unchanged:
 
 * the equivalent-character fold lost U+2019 when a formatter flattened it to an ASCII apostrophe;
 * the first token of a document was indexed one character late;
@@ -70,6 +71,36 @@ class TestEquivalentCharFold(unittest.TestCase):
         )
         self.assertEqual(layer.doc_text, "Party's x")
         self.assertEqual(layer.page_tokens[0][0]["text"], "Party's")
+
+
+class TestInputPagesUnchanged(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pages = [
+            _page(0, [_token(10, 10, 50, 10, "Party\u2019s"), _token(70, 10, 20, 10, "x\u00b4")]),
+            _page(1, [_token(10, 10, 50, 10, "a\u22c5b")]),
+        ]
+
+    def test_build_leaves_the_pages_as_given(self) -> None:
+        given = copy.deepcopy(self.pages)
+        build_translation_layer(self.pages)
+        self.assertEqual(self.pages, given)
+
+    def test_layer_tokens_are_folded_copies(self) -> None:
+        layer = build_translation_layer(self.pages)
+        self.assertEqual(layer.page_tokens[0][0]["text"], "Party's")
+        self.assertEqual(layer.doc_tokens[1]["text"], "x'")
+        self.assertEqual(layer.page_tokens[1][0]["text"], "a.b")
+        self.assertIsNot(layer.page_tokens[0][0], self.pages[0]["tokens"][0])
+        self.assertEqual(self.pages[0]["tokens"][0]["text"], "Party\u2019s")
+
+    def test_pawls_tokens_keeps_the_original_characters(self) -> None:
+        layer = build_translation_layer(self.pages)
+        self.assertEqual(layer.pawls_tokens[0]["tokens"][0]["text"], "Party\u2019s")
+
+    def test_projection_uses_the_folded_text(self) -> None:
+        layer = build_translation_layer(self.pages)
+        page = layer.convert_doc_span_to_opencontract_annotation_json(_span(0, len("Party's x'")))[0]
+        self.assertEqual(page["rawText"], "Party's x'")
 
 
 class TestTokenCharOffsets(unittest.TestCase):
