@@ -143,6 +143,10 @@ fold(pdf_data_layer.doc_text[start:end]) == fold(candidate_text)  # offsets stay
 
 Releases 0.1.1–0.1.3 folded only `´` and `⋅`; 0.0.1, 0.1.0 and 0.2.0+ also fold `’`.
 
+`build_translation_layer` does not modify the pages you pass in: `page_tokens` and `doc_tokens` hold folded copies of
+the tokens, and `pawls_tokens` is the pages as given. Releases up to 0.2.0 wrote the folded text back into each of the
+caller's tokens.
+
 ### 6. Accessing Document Information
 
 You can access various pieces of information about the document:

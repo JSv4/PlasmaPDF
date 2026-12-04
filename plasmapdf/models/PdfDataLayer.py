@@ -41,6 +41,14 @@ def consolidate_common_equivalent_chars(string: str) -> str:
 
 
 class PdfDataLayer:
+    """Text layer and token indices built by :func:`build_translation_layer`.
+
+    ``pawls_tokens`` holds the pages exactly as the caller passed them, with the
+    original characters. ``page_tokens`` and ``doc_tokens`` hold copies of each
+    token whose ``text`` is folded (:func:`consolidate_common_equivalent_chars`),
+    so they match ``doc_text``.
+    """
+
     def __init__(
         self,
         pawls_tokens: List[PawlsPagePythonType],
@@ -208,9 +216,12 @@ def build_translation_layer(
     pawls_tokens: List[PawlsPagePythonType],
 ) -> PdfDataLayer:
     """
-    Builds a PdfDataLayer from PAWLS tokens. Consolidates common equivalent chars so that
+    Builds a PdfDataLayer from PAWLS pages. Consolidates common equivalent chars so that
     both doc_text and page_tokens match in text transformations (e.g., curly quotes replaced
     with straight quotes).
+
+    The pages passed in are not modified: page_tokens and doc_tokens hold folded copies of
+    their tokens. (0.2.0 and earlier wrote the folded text back into the caller's tokens.)
     """
     page_tokens: Dict[Union[int, str], List[PawlsTokenPythonType]] = {}
     doc_tokens: List[PawlsTokenPythonType] = []
@@ -232,13 +243,14 @@ def build_translation_layer(
         page_tokens[page_num] = []
 
         for page_token_index, token in enumerate(page["tokens"]):
-            # Consolidate text so this token matches the doc_text
+            # Consolidate text so this token matches the doc_text. The layer keeps a copy so the
+            # caller's token is left as it was.
             token_text = consolidate_common_equivalent_chars(token["text"])
-            # Ensure both doc_text and stored page_tokens see this consolidated text
-            token["text"] = token_text
+            folded_token = token.copy()
+            folded_token["text"] = token_text
 
-            page_tokens[page_num].append(token)
-            doc_tokens.append(token)
+            page_tokens[page_num].append(folded_token)
+            doc_tokens.append(folded_token)
 
             new_y = round(token["y"], 0)
             new_token_height = round(token["height"], 0)
