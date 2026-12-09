@@ -20,7 +20,7 @@ PdfDataLayer is designed to keep span-based annotations consistent with the unde
 
 #### 1. PAWLS Token Layout
 
-The fundamental building-block of our translation layer is the PAWLS token - a format we originally adopted from Allen AI's PAWLS project. Check out detailed typing in [types](/plasmapdf/models/types.py).
+The fundamental building-block of our translation layer is the PAWLS token - a format we originally adopted from Allen AI's PAWLS project. The token, page and annotation types are declared in [`contract-data-model`](https://github.com/Open-Source-Legal/contract-data-model), the package OpenContracts takes them from, and re-exported from [types](/plasmapdf/models/types.py).
 
 **PAWLs Token Example:**
 ```python
@@ -296,6 +296,25 @@ corpus = package_job_results_to_oc_generated_corpus_type(
 ```
 
 This function packages job results into the OpenContracts corpus format.
+
+## Data Model Types
+
+`plasmapdf.models.types` re-exports the OpenContracts data model types from
+[`contract-data-model`](https://github.com/Open-Source-Legal/contract-data-model), so a PAWLS page or an annotation
+built here is the shape OpenContracts, Doc Chipper and Tabula Razer use. `AnnotationType` is an alias of `LabelType`.
+
+Where PlasmaPDF's own copy of the types had drifted, the shared declaration now applies:
+
+- `LabelType.METADATA_LABEL` and `metadata_labels` on `OpenContractsAnnotatedDocumentImportType` are gone, as they
+  are from OpenContracts. `package_job_results_to_oc_generated_corpus_type` rejects a label of that type.
+- A PAWLS token may be an image (`is_image` and the image fields) and may carry `char_start` / `char_end`.
+- An annotation may carry `content_modalities`, `long_description`, `link_url` and `data`; its `annotation_json` may
+  be the compact format; its `annotation_type` is a string or null.
+- A document export may carry `file_type`, `pdf_file_hash`, `structural_set_hash` and `custom_meta`.
+- `LabelLookupPythonType` is keyed by strings only.
+
+`tests/test_shared_types.py` checks what the translation layer and the packaging helper build against the JSON Schema
+that package ships.
 
 ## Testing
 
