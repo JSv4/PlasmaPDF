@@ -67,7 +67,7 @@ exclude_lines = [
 [tool.hatch.envs.dev]
 dependencies = [
   # The validate extra checks what PlasmaPDF builds against the JSON Schema that package ships.
-  "contract-data-model[validate]>=0.1,<0.2",
+  "contract-data-model[validate]>=0.1.1,<0.2",
   "pytest>=7.0.0",
   "pytest-cov>=4.0.0",
   "black>=23.0.0",
