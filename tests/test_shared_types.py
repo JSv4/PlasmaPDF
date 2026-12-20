@@ -177,6 +177,13 @@ class ReconciledDriftTests(unittest.TestCase):
         validate(as_json(pages[0]), "PawlsPagePythonType")
 
         layer = build_translation_layer(pages)
+        self.assertEqual(layer.doc_text, "Figure  1")
+        caption = layer.page_tokens[0][2]
+        self.assertEqual((caption["char_start"], caption["char_end"]), (8, 9))
+        projection = layer.convert_doc_span_to_opencontract_annotation_json(
+            TextSpan(id="caption", start=caption["char_start"], end=caption["char_end"], text="1")
+        )
+        self.assertEqual([ref["tokenIndex"] for ref in projection[0]["tokensJsons"]], [2])
         # The layer's copy of the image token keeps what makes it an image.
         self.assertEqual(layer.page_tokens[0][1], pages[0]["tokens"][1])
         annotation_json = layer.convert_doc_span_to_opencontract_annotation_json(
@@ -292,6 +299,13 @@ class AnalyzerOutputTests(unittest.TestCase):
             [annotation["rawText"] for annotation in as_written["annotated_docs"]["17"]["labelled_text"]], phrases
         )
         self.assertEqual(as_written["text_labels"]["PARTY"]["label_type"], "TOKEN_LABEL")
+        document = as_written["annotated_docs"]["17"]
+        self.assertEqual(document["doc_labels"], ["CONTRACT"])
+        doc_label = as_written["doc_labels"][document["doc_labels"][0]]
+        self.assertEqual((doc_label["id"], doc_label["text"]), ("CONTRACT", "Contract"))
+        for annotation in document["labelled_text"]:
+            label = as_written["text_labels"][annotation["annotationLabel"]]
+            self.assertEqual((label["id"], label["text"]), ("PARTY", "Party"))
 
 
 if __name__ == "__main__":
