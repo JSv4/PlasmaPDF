@@ -9,7 +9,7 @@ description = "Annotation generator and search tools for PDF"
 readme = "README.md"
 license = {file = "LICENSE.txt"}
 requires-python = ">=3.10"
-keywords = []
+keywords = ["pdf", "annotation", "pawls", "ocr-tokens", "legal-ai", "legaltech"]
 authors = [
   { name = "JSv4", email = "scrudato@umich.edu" },
 ]
